@@ -1,0 +1,26 @@
+
+<%- include("partials/header.ejs") %> 
+
+<body> 
+ 
+ <h1> Quote Finder </h1> 
+   <form action="/searchByKeyword"> 
+     Keyword:  
+     <input type="text" name="keyword"> 
+     <button>Search by Keyword</button> 
+   </form> 
+ 
+    <form action="/searchByAuthor">
+      <select name="authorId"> 
+        <!-- <option value="1">Albert Einstein</option> 
+        <option value="2">Agatha Christie</option> -->
+        <% for (let i of authors) { %>
+          <option value="<%= i.authorId %>"><%= i.firstName %> <%= i.lastName %></option>
+        <% } %>
+      </select>
+      <button>Search by Author</button>
+    </form>
+
+   <%- include("partials/footer.ejs") %> 
+</body>
+</html>
