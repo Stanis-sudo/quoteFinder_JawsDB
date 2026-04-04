@@ -1,17 +1,54 @@
 <%- include("partials/header.ejs") %>
 <body> 
+  <main class="page-shell">
+    <section class="results-card">
+      <div class="results-header">
+        <div>
+          <p class="eyebrow">Search results</p>
+          <h1>Quotes Found</h1>
+          <% if (typeof keyword !== "undefined" && keyword) { %>
+            <p class="results-copy">Showing matches for "<%= keyword %>".</p>
+          <% } else { %>
+            <p class="results-copy">Browse the quotes below and click an author to learn more.</p>
+          <% } %>
+        </div>
+        <a href="/" class="btn btn-outline-accent back-link">Back to Search</a>
+      </div>
 
- <h1> Quotes Found </h1> 
-   <% for  (i of quotes) { %>
-     <div class="quote">
-       <h2><%= i.quote %></h2>
-       <p>-<em>
-        <a href="#" id="<%= i.authorId %>">
-        <%= i.firstName %> <%= i.lastName %>
-        </a>
-    </em></p>
-     </div>
-    <% } %>
+      <% if (typeof dbError !== "undefined" && dbError) { %>
+        <div class="db-error-banner">
+          <strong>Database unavailable.</strong>
+          <span><%= dbError %></span>
+          <button class="btn btn-outline-accent retry-button" type="button" onclick="window.location.reload()">Reload now</button>
+        </div>
+      <% } %>
+
+      <% if (!quotes.length) { %>
+        <div class="empty-state">
+          <h2>No quotes matched your search.</h2>
+          <p>Try a different keyword or head back and search by author instead.</p>
+        </div>
+      <% } %>
+
+      <div class="results-list">
+        <% for (let i of quotes) { %>
+          <article class="quote-card">
+            <blockquote class="quote-text">"<%= i.quote %>"</blockquote>
+            <div style="display: flex; gap: 20px; align-items: flex-start; justify-content: space-between;">
+            <p class="quote-author">-
+              <em>
+                <a href="#" class="author-link" data-author-id="<%= i.authorId %>">
+                  <%= i.firstName %> <%= i.lastName %>
+                </a>
+              </em>
+            </p>
+            <p><span class="red-heart">&#10084;</span> <%= i.likes %></p>
+          </div>
+          </article>
+        <% } %>
+      </div>
+    </section>
+  </main>
 
 
 
@@ -28,11 +65,8 @@
         <h1 class="modal-title fs-5" id="exampleModalLabel">Author Information</h1>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
-      <div class="modal-body">
-        
+      <div class="modal-body">        
             <div id="authorInfo"></div>
-
-
       </div>
       <!-- <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
@@ -45,5 +79,21 @@
 
    <%- include("partials/footer.ejs") %>
    <script src="/js/script.js"></script>
+   <% if (typeof dbError !== "undefined" && dbError) { %>
+    <script>
+      async function checkDatabaseAndReload() {
+        try {
+          const response = await fetch('/dbTest', { cache: 'no-store' });
+          const data = await response.json();
+          if (response.ok && data.ok) {
+            window.location.reload();
+          }
+        } catch (error) {
+        }
+      }
+
+      setInterval(checkDatabaseAndReload, 8000);
+    </script>
+   <% } %>
 </body>
 </html>

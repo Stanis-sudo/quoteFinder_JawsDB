@@ -1,26 +1,90 @@
+<%- include("partials/header.ejs") %>
 
-<%- include("partials/header.ejs") %> 
+  <body>
+    <main class="page-shell">
+      <section class="hero-card">
+        <p class="eyebrow">Literary search studio</p>
+        <h1>Quote Finder</h1>
+        <p class="hero-copy">Search memorable quotes by keyword or jump straight to a favorite author.</p>
 
-<body> 
- 
- <h1> Quote Finder </h1> 
-   <form action="/searchByKeyword"> 
-     Keyword:  
-     <input type="text" name="keyword"> 
-     <button>Search by Keyword</button> 
-   </form> 
- 
-    <form action="/searchByAuthor">
-      <select name="authorId"> 
-        <!-- <option value="1">Albert Einstein</option> 
-        <option value="2">Agatha Christie</option> -->
-        <% for (let i of authors) { %>
-          <option value="<%= i.authorId %>"><%= i.firstName %> <%= i.lastName %></option>
+        <% if (typeof dbError !=="undefined" && dbError) { %>
+          <div class="db-error-banner">
+            <strong>Database unavailable.</strong>
+            <span>
+              <%= dbError %>
+            </span>
+            <button class="btn btn-outline-accent retry-button" type="button" onclick="window.location.reload()">Reload now</button>
+          </div>
+          <% } %>
+
+            <div class="search-grid">
+              <form action="/searchByKeyword" class="search-panel">
+                <h2>Search by Keyword</h2>
+                <label for="keyword" class="form-label">Keyword</label>
+                <input id="keyword" type="text" name="keyword" class="form-control form-control-lg" placeholder="Try hope, success, wisdom..." required>
+                <button class="btn btn-accent" type="submit">Find Quotes</button>
+              </form>
+
+              <form action="/searchByAuthor" class="search-panel">
+                <h2>Search by Author</h2>
+                <label for="authorId" class="form-label">Author</label>
+                <select id="authorId" name="authorId" class="form-select form-select-lg">
+                  <% for (let i of authors) { %>
+                    <option value="<%= i.authorId %>">
+                      <%= i.firstName %>
+                        <%= i.lastName %>
+                    </option>
+                    <% } %>
+                </select>
+                <button class="btn btn-outline-accent" type="submit">Browse Author Quotes</button>
+              </form>
+            </div>
+
+            <div class="search-grid">
+              <form action="/searchByCategory" class="search-panel">
+                <h2>Search by Category</h2>
+                <label for="category" class="form-label">Category</label>
+                <select id="category" name="category" class="form-select form-select-lg">
+                  <% for (let i of categories) { %>
+                    <option value="<%= i.category %>">
+                      <%= i.category %>
+                    </option>
+                    <% } %>
+                </select>
+                <button class="btn btn-outline-accent" type="submit">Find Quotes</button>
+              </form>
+
+              <form action="/searchByLikes" class="search-panel">
+                <h2>Search by Likes</h2>
+                <label for="likes" class="form-label">Enter number of likes...</label>
+                <div style="display: flex; gap: 20px; align-items: flex-start;">
+                  <input id="likesFrom" type="number" name="likesFrom" class="form-control form-control-lg" placeholder="From..." required>
+                  <input id="likesTo" type="number" name="likesTo" class="form-control form-control-lg" placeholder="To..." required>
+                </div>
+                <button class="btn btn-outline-accent" type="submit">Find Quotes</button>
+              </form>
+            </div>
+
+      </section>
+    </main>
+
+    <%- include("partials/footer.ejs") %>
+      <% if (typeof dbError !=="undefined" && dbError) { %>
+        <script>
+          async function checkDatabaseAndReload() {
+            try {
+              const response = await fetch('/dbTest', { cache: 'no-store' });
+              const data = await response.json();
+              if (response.ok && data.ok) {
+                window.location.reload();
+              }
+            } catch (error) {
+            }
+          }
+
+          setInterval(checkDatabaseAndReload, 8000);
+        </script>
         <% } %>
-      </select>
-      <button>Search by Author</button>
-    </form>
+  </body>
 
-   <%- include("partials/footer.ejs") %> 
-</body>
-</html>
+  </html>

@@ -11,16 +11,56 @@ app.use(express.static('public'));
 //for Express to get values using POST method
 app.use(express.urlencoded({extended:true}));
 
-//setting up database connection pool
-const pool = mysql.createPool({
-    host: process.env.DB_HOST,
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-    database: process.env.DB_NAME,
-    port: process.env.DB_PORT,
-    connectionLimit: 10,
-    waitForConnections: true
-});
+function createPool() {
+    return mysql.createPool({
+        host: process.env.DB_HOST,
+        user: process.env.DB_USER,
+        password: process.env.DB_PASSWORD,
+        database: process.env.DB_NAME,
+        port: process.env.DB_PORT,
+        connectionLimit: 10,
+        waitForConnections: true
+    });
+}
+
+let pool = createPool();
+
+function isRecoverableDbError(err) {
+    const recoverableCodes = ['ECONNRESET', 'PROTOCOL_CONNECTION_LOST', 'ETIMEDOUT', 'ECONNREFUSED'];
+    return recoverableCodes.includes(err?.code);
+}
+
+async function resetPool() {
+    try {
+        await pool.end();
+    } catch (endError) {
+        console.error('Error closing database pool:', endError.message);
+    }
+
+    pool = createPool();
+}
+
+async function executeQuery(sql, params = [], retries = 1) {
+    try {
+        return await pool.query(sql, params);
+    } catch (err) {
+        console.error('Database query failed:', err.code || err.message);
+
+        if (retries > 0 && isRecoverableDbError(err)) {
+            await resetPool();
+            return executeQuery(sql, params, retries - 1);
+        }
+
+        throw err;
+    }
+}
+
+function renderDbError(res, view, viewData = {}) {
+    return res.status(503).render(view, {
+        ...viewData,
+        dbError: 'The database connection was interrupted. This page will reload automatically when the connection is available again.'
+    });
+}
 
 //routes
 // app.get('/', (req, res) => {
@@ -28,63 +68,106 @@ const pool = mysql.createPool({
 //    res.render('index');
 // });
 
-app.get('/searchByKeyword', async (req, res) => {
-    let userKeyword = req.query.keyword;
-    // console.log("User keyword: " + userKeyword);
-    // let sql = `SELECT quote, authorId, firstName, lastName 
-    //             FROM q_quotes 
-    //             NATURAL JOIN q_authors 
-    //             WHERE quote LIKE '%${userKeyword}%'`;
-    // console.log("SQL: " + sql); 
-    // const [rows] = await pool.query(sql);
+const sqlStr = `SELECT quote, authorId, firstName, lastName, likes
+                    FROM q_quotes 
+                    NATURAL JOIN q_authors `;
 
-    let sql = `SELECT quote, authorId, firstName, lastName 
-                FROM q_quotes 
-                NATURAL JOIN q_authors 
-                WHERE quote LIKE ?`;
-    let params = [`%${userKeyword}%`];
-    const [rows] = await pool.query(sql, params);
-    // res.send(rows);
-    res.render('results', {quotes: rows, keyword: userKeyword});
-    // res.send('Results coming soon!');
+app.get('/searchByKeyword', async (req, res) => {
+    try {
+        let userKeyword = req.query.keyword;
+
+        let sql = `${sqlStr} WHERE quote LIKE ?`;
+        let params = [`%${userKeyword}%`];
+        const [rows] = await executeQuery(sql, params);
+        res.render('results', {quotes: rows, keyword: userKeyword});
+    } catch (err) {
+        console.error('Error in /searchByKeyword:', err);
+        renderDbError(res, 'results', {quotes: [], keyword: req.query.keyword || ''});
+    }
 });
 
 app.get('/searchByAuthor', async (req, res) => {
-    let authorId = req.query.authorId;
+    try {
+        let authorId = req.query.authorId;
 
-    let sql = `SELECT quote, authorId, firstName, lastName 
-                FROM q_quotes 
-                NATURAL JOIN q_authors 
-                WHERE authorId = ?`;
-    let params = [authorId];
-    const [rows] = await pool.query(sql, params);
-    res.render('results', {quotes: rows});
+        let sql = `${sqlStr} WHERE authorId = ?`;
+        let params = [authorId];
+        const [rows] = await executeQuery(sql, params);
+        res.render('results', {quotes: rows});
+    } catch (err) {
+        console.error('Error in /searchByAuthor:', err);
+        renderDbError(res, 'results', {quotes: []});
+    }
 });
 
+app.get('/searchByCategory', async (req, res) => {
+    try {
+        let category = req.query.category;
+
+        let sql = `${sqlStr} WHERE category = ?`;
+        let params = [category];
+        const [rows] = await executeQuery(sql, params);
+        res.render('results', {quotes: rows});
+    } catch (err) {
+        console.error('Error in /searchByCategory:', err);
+        renderDbError(res, 'results', {quotes: []});
+    }
+});
+
+app.get('/searchByLikes', async (req, res) => {
+    try {
+        let likesFrom = req.query.likesFrom;
+        let likesTo = req.query.likesTo;
+
+        let sql = `${sqlStr} WHERE likes BETWEEN ? AND ?`;
+        let params = [likesFrom, likesTo];
+        //console.log('Executing SQL:', sql, 'with params:', params);
+        const [rows] = await executeQuery(sql, params);
+        res.render('results', {quotes: rows});
+    } catch (err) {
+        console.error('Error in /searchByLikes:', err);
+        renderDbError(res, 'results', {quotes: []});
+    }
+});
+
+
 app.get('/', async (req, res) => {
-    let sql = `SELECT authorId, firstName, lastName FROM q_authors ORDER BY lastName`;
-    const [rows] = await pool.query(sql);
-    res.render('index', {'authors': rows});
+    try {
+        let sql = `SELECT authorId, firstName, lastName FROM q_authors ORDER BY lastName`;
+        const [rows] = await executeQuery(sql);
+        // res.render('index', {authors: rows});
+        let sql_cat = `SELECT DISTINCT category FROM q_quotes ORDER BY category`;
+        const [categoryRows] = await executeQuery(sql_cat);
+        res.render('index', {authors: rows, categories: categoryRows});
+    } catch (err) {
+        console.error('Error in /:', err);
+        renderDbError(res, 'index', {authors: []});
+    }
 });
 
 app.get('/api/author/:id', async (req, res) => {
-    let authorId = req.params.id;
+    try {
+        let authorId = req.params.id;
 
-    let sql = `SELECT * 
-                FROM q_authors 
-                WHERE authorId = ?`;
-    let params = [authorId];
-    const [rows] = await pool.query(sql, params);
-    res.send(rows);
+        let sql = `SELECT * 
+                    FROM q_authors 
+                    WHERE authorId = ?`;
+        let params = [authorId];
+        const [rows] = await executeQuery(sql, params);
+        res.send(rows);
+    } catch (err) {
+        console.error('Error in /api/author/:id:', err);
+        res.status(503).json({error: 'Database connection unavailable. Please try again shortly.'});
+    }
 });
 
 app.get("/dbTest", async(req, res) => {
    try {
-        const [rows] = await pool.query("SELECT CURDATE()");
-        res.send(rows);
+        const [rows] = await executeQuery("SELECT CURDATE()");
+        res.json({ok: true, rows});
     } catch (err) {
         console.error("Database error:", err);
-        res.status(500).send("Database error");
+        res.status(503).json({ok: false, error: 'Database error'});
     }
 });//dbTest
 
